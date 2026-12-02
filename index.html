@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goats Crossing the Bridge</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f4ed;color:#243b32;font:16px system-ui,sans-serif}main{max-width:950px;margin:32px auto;padding:0 18px}h1{margin-bottom:4px}p{line-height:1.5}.panel{background:white;border:1px solid #dbe3da;border-radius:16px;padding:20px;margin:16px 0}.scene{height:240px;position:relative;overflow:hidden;background:#cde4b5;border-radius:12px}.river{position:absolute;left:30%;width:40%;height:100%;background:repeating-linear-gradient(0deg,#87cde5 0 25px,#a1daec 26px 29px,#87cde5 30px 45px)}.bridge{position:absolute;left:22%;width:56%;top:40%;height:28%;background:repeating-linear-gradient(90deg,#b78a59 0 19px,#89623e 20px 22px);border-block:7px solid #725036;border-radius:5px}.bank{position:absolute;top:12px;text-align:center;width:28%;font-weight:bold}.right{right:0}.left{left:0}.goat{position:absolute;top:43%;font-size:42px;z-index:2;transform:translateX(-50%)}.ltr{animation:ltr 4s linear forwards}.rtl{animation:rtl 4s linear forwards}@keyframes ltr{from{left:23%}to{left:77%}}@keyframes rtl{from{left:77%}to{left:23%}}.controls,.stats{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}button{border:0;border-radius:8px;padding:12px 18px;background:#286b50;color:white;font:inherit;font-weight:bold;cursor:pointer}button:hover{background:#194d38}button.secondary{background:#59656a}.stat{flex:1;min-width:120px;background:#edf3ee;padding:12px;border-radius:8px}.stat strong{display:block;font-size:25px}#status{font-weight:bold}#queue{padding-left:24px}#log{max-height:160px;overflow:auto;padding-left:24px}small{color:#53665c}.busy{color:#a65b12}.free{color:#286b50}
+</style>
+</head>
+<body><main>
+<h1>🐐 Goats Crossing the Bridge</h1><small>Operating Systems · Student ID: 525K0025</small>
+<p>Send goats from either side. Only one goat can cross at a time. Other goats wait in arrival order until the bridge is released. Each crossing takes 4 seconds.</p>
+<section class="panel"><div class="scene" id="scene"><div class="river"></div><div class="bridge"></div><div class="bank left">Left bank<br><span id="left">0 waiting</span></div><div class="bank right">Right bank<br><span id="right">0 waiting</span></div></div>
+<div class="controls"><button onclick="requestGoat('Left')">🐐 Send from Left →</button><button onclick="requestGoat('Right')">← Send from Right 🐐</button><button class="secondary" onclick="restart()">Restart</button></div>
+<p id="status" role="status">Bridge is empty</p><div class="stats"><div class="stat">On bridge<strong id="occupancy">0 / 1</strong></div><div class="stat">Waiting<strong id="waiting">0</strong></div><div class="stat">Crossed<strong id="completed">0</strong></div><div class="stat">Longest wait<strong id="longest">0.0 s</strong></div></div></section>
+<section class="panel"><h2>Waiting queue (FIFO)</h2><ol id="queue"></ol><p id="empty">No goats waiting.</p></section>
+<section class="panel"><h2>Activity log</h2><ol id="log"></ol></section>
+</main><script>
+let queue = [], current = null, nextId = 1, completed = 0, longest = 0, timer = null;
+const $ = id => document.getElementById(id);
+function log(message) {
+    const item = document.createElement('li');
+    item.textContent = message;
+    $('log').prepend(item);
+}
+function requestGoat(side) {
+    const goat = { id: nextId++, side: side, arrival: Date.now() };
+    queue.push(goat);
+    log(`Goat ${goat.id} arrived from ${side}.`);
+    if (current !== null) log(`Goat ${goat.id} must wait.`);
+    serveNext();
+    render();
+}
+function serveNext() {
+    if (current !== null || queue.length === 0) return;
+    current = queue.shift();
+    longest = Math.max(longest, (Date.now() - current.arrival) / 1000);
+    const goat = document.createElement('div');
+    goat.className = 'goat ' + (current.side === 'Left' ? 'ltr' : 'rtl');
+    goat.id = 'crossingGoat';
+    goat.textContent = '🐐';
+    $('scene').appendChild(goat);
+    log(`Goat ${current.id} entered the bridge.`);
+    render();
+    timer = setTimeout(finishCrossing, 4000);
+}
+function finishCrossing() {
+    log(`Goat ${current.id} finished. Bridge released.`);
+    $('crossingGoat')?.remove();
+    current = null;
+    timer = null;
+    completed++;
+    render();
+    serveNext();
+}
+function render() {
+    $('status').textContent = current ? `Bridge occupied: Goat ${current.id} (${current.side} to ${current.side === 'Left' ? 'Right' : 'Left'})` : 'Bridge is empty — resource available';
+    $('status').className = current ? 'busy' : 'free';
+    $('occupancy').textContent = current ? '1 / 1' : '0 / 1';
+    $('waiting').textContent = queue.length;
+    $('completed').textContent = completed;
+    const maxWait = Math.max(longest, ...queue.map(g => (Date.now() - g.arrival) / 1000));
+    $('longest').textContent = maxWait.toFixed(1) + ' s';
+    $('left').textContent = queue.filter(g => g.side === 'Left').length + ' waiting';
+    $('right').textContent = queue.filter(g => g.side === 'Right').length + ' waiting';
+    $('queue').replaceChildren();
+    queue.forEach(g => {
+        const item = document.createElement('li');
+        item.textContent = `Goat ${g.id} — from ${g.side} — waiting ${((Date.now()-g.arrival)/1000).toFixed(1)} s`;
+        $('queue').appendChild(item);
+    });
+    $('empty').hidden = queue.length > 0;
+}
+function restart() {
+    clearTimeout(timer);
+    timer = null;
+    queue = []; current = null; nextId = 1; completed = 0; longest = 0;
+    $('crossingGoat')?.remove();
+    $('log').replaceChildren();
+    render();
+}
+setInterval(render, 250);
+render();
+</script></body></html>
